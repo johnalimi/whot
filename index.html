@@ -355,7 +355,7 @@ function why(g,hand,cards,full=true){
   if(!fits(g,cards[0])){const t=topOf(g);return g.cont==='hold'?`Hold on: play a ${SNAME[cs(t)]} or an 8`:`That doesn’t match: play a ${SNAME[cs(t)]} or a ${cn(t)}`}
   if(cards.length>1){
     if(cards.some(c=>SOLO.has(cn(c))))return 'Pick 2, pick 3 and Jokers go down one at a time';
-    if(!cards.every(c=>cs(c)===cs(cards[0]))&&!cards.every(c=>cn(c)===cn(cards[0])))return 'Cards dropped together must all share a shape or a number';
+    if(!cards.every(c=>cn(c)===cn(cards[0])))return 'Cards dropped together must all be the same number';
   }
   if(full&&cards.length===hand.length&&isSpec(cards[cards.length-1]))return 'You can’t finish on a special card (2, 5, 8 or Joker)';
   return null;
@@ -464,7 +464,7 @@ const mc=c=>`<div class="mc">${c==null?backHTML:face(c)}</div>`;
 function rulesHTML(){
   const R=(c,t)=>`<div class="rl">${mc(c)}<p>${t}</p></div>`;
   return `<div class="rules">
-  ${R(cardIdx('c',7),'<b>Match the top card</b> by shape or number. Drop several at once if they all share a shape or all share a number — the first one must match.')}
+  ${R(cardIdx('c',7),'<b>Match the top card</b> by shape or number. Drop several at once if they’re all the same number (like all your 7s) — the first one must match.')}
   ${R(cardIdx('w',20),'<b>Joker (Whot 20)</b> goes on anything. Then you play again — any card or group you like.')}
   ${R(cardIdx('s',8),'<b>8 · Hold on.</b> Play again: the same shape, or another 8.')}
   ${R(cardIdx('c',2),'<b>2 · Pick two.</b> The next player picks 2 straight away — no blocking. You play again; another 2 makes them pick again. It ends when you play a normal card.')}
@@ -570,7 +570,6 @@ function botChoose(pid){
   for(const f of hand){if(why(G,hand,[f],false))continue;opts.push([f]);
     if(SOLO.has(cn(f)))continue;
     const sameN=hand.filter(c=>c!==f&&cn(c)===cn(f));if(sameN.length)opts.push([f,...sameN]);
-    const sameS=hand.filter(c=>c!==f&&cs(c)===cs(f)&&!SOLO.has(cn(c))).sort((a,b)=>(cn(a)===8?0:1)-(cn(b)===8?0:1));if(sameS.length)opts.push([f,...sameS]);
   }
   let best=null,bs=-1e9;
   for(const o of opts){if(why(G,hand,o))continue;
