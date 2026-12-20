@@ -242,7 +242,7 @@ display:grid;place-items:center;overflow:hidden}
     <ul id="lPlayers" class="plist"></ul>
     <div class="row wrap" id="hostTools"><button id="bAddLocal" class="btn small">+ Player on this phone</button><button id="bAddBot" class="btn small">+ Computer</button></div>
     <div class="step" id="dealBox"><span class="l">Cards each<small>Deal 3 to 12</small></span><button data-d="-1" aria-label="Fewer cards">−</button><b id="dealN">6</b><button data-d="1" aria-label="More cards">+</button></div>
-    <div id="ruleBox" class="seg"><button data-r="stuck">Market when stuck<small>Only with no match</small></button><button data-r="any">Market any time<small>Even with a match</small></button></div>
+    <div id="ruleBox" class="seg"><button data-r="any">Market any time<small>Even with a match</small></button><button data-r="stuck">Market when stuck<small>Only with no match</small></button></div>
     <button id="bStart" class="btn pri big">Start game</button>
     <button id="bRules2" class="btn ghost">House rules</button>
     <p id="lHint" class="hint"></p>
@@ -469,7 +469,7 @@ function rulesHTML(){
   ${R(cardIdx('s',8),'<b>8 · Hold on.</b> Play again: the same shape, or another 8.')}
   ${R(cardIdx('c',2),'<b>2 · Pick two.</b> The next player picks 2 straight away — no blocking. You play again; another 2 makes them pick again. It ends when you play a normal card.')}
   ${R(cardIdx('t',5),'<b>5 · Pick three.</b> The next player can block with a 5 (then nobody picks). If not, they pick 3 and you play again — another 5 piles it on. A normal card ends it.')}
-  ${R(null,'<b>No match?</b> Go to market and pick one card. 2s, 5s and Jokers go down one at a time.')}
+  ${R(null,'<b>Market:</b> pick one card instead of playing — any time, or only when you have no match if the host chose that. 2s, 5s and Jokers go down one at a time.')}
   ${R(cardIdx('q',14),'<b>To win</b>, your last card must be a normal card — you can’t finish on a 2, 5, 8 or Joker. Last card and semi-last card are called out for you. Empty your hand: <b>Check up!</b>')}
   </div>`}
 const showRules=()=>ask({title:'House rules',html:rulesHTML(),buttons:[{label:'Got it',cls:'pri',val:0}]});
@@ -601,7 +601,7 @@ function commit(){
 function hostBegin(resume){
   role='host';
   if(resume){code=resume.code;G=resume.G;G.players.forEach(p=>{if(p.kind==='remote')p.on=false})}
-  else{code=newCode();G={code,phase:'lobby',players:[{id:myPid,name:myName(),kind:'host',on:true}],deal:6,rule:'stuck',v:0,ev:[],evId:0,score:{}}}
+  else{code=newCode();G={code,phase:'lobby',players:[{id:myPid,name:myName(),kind:'host',on:true}],deal:store.get('whot.deal')||6,rule:store.get('whot.rule')||'any',v:0,ev:[],evId:0,score:{}}}
   G.code=code;G.ev=G.ev||[];commit();hostPeer(0,!!resume);
   if(resume&&G.phase==='play')botCheck();
 }
@@ -730,8 +730,8 @@ $('bAddBot').onclick=()=>{if(role!=='host'||G.players.length>=4)return;const use
   G.players.push({id:'b'+Math.random().toString(36).slice(2,8),name:nm,kind:'bot',on:true});commit()};
 $('bAddLocal').onclick=async()=>{if(role!=='host'||G.players.length>=4)return;const r=await ask({title:'Add a player on this phone',text:'You pass the phone to them on their turn. Their cards stay hidden until they tap.',input:'',buttons:[{label:'Add',cls:'pri',val:1},{label:'Cancel',val:0}]});
   if(!r||!r.v)return;const nm=cleanName(r.text)||'Player '+(G.players.length+1);G.players.push({id:'l'+Math.random().toString(36).slice(2,8),name:nm,kind:'local',on:true});commit()};
-$('dealBox').onclick=e=>{const b=e.target.closest('button');if(!b||role!=='host')return;G.deal=Math.max(3,Math.min(12,(G.deal||6)+ +b.dataset.d));sfx.tick();commit()};
-$('ruleBox').onclick=e=>{const b=e.target.closest('button');if(!b||role!=='host')return;G.rule=b.dataset.r;commit()};
+$('dealBox').onclick=e=>{const b=e.target.closest('button');if(!b||role!=='host')return;G.deal=Math.max(3,Math.min(12,(G.deal||6)+ +b.dataset.d));store.set('whot.deal',G.deal);sfx.tick();commit()};
+$('ruleBox').onclick=e=>{const b=e.target.closest('button');if(!b||role!=='host')return;G.rule=b.dataset.r;store.set('whot.rule',G.rule);commit()};
 $('bStart').onclick=()=>{if(role==='host'){sfx.shuffle();startRound()}};
 $('lPlayers').onclick=e=>{const b=e.target.closest('.rm');if(!b||role!=='host')return;const id=b.dataset.id;const c=conns.get(id);if(c){try{c.send({t:'full',why:'full'})}catch{}try{c.close()}catch{}conns.delete(id)}G.players=G.players.filter(p=>p.id!==id);commit()};
 function renderLobbyShell(){
@@ -745,7 +745,7 @@ function renderLobby(g){
     const tag=p.id===g.me?'You':p.kind==='host'?'Host':p.kind==='bot'?'Computer':p.kind==='local'?'On the host’s phone':p.on?'Joined':'Disconnected';
     return `<li><span class="av" style="--c:${PCOL[k%4]}">${esc((p.name||'?')[0].toUpperCase())}</span><span class="nm"><b>${esc(p.name)}</b><small>${esc(tag)}${p.score?` · ${p.score} win${p.score>1?'s':''}`:''}</small></span>${role==='host'&&p.kind!=='host'?`<button class="rm" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.name)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`:''}</li>`}).join('');
   $('dealBox').hidden=false;$('dealBox').classList.toggle('ro',role!=='host');$('dealN').textContent=g.deal||6;
-  $('ruleBox').hidden=false;$('ruleBox').classList.toggle('ro',role!=='host');$('ruleBox').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.r===(g.rule||'stuck')));
+  $('ruleBox').hidden=false;$('ruleBox').classList.toggle('ro',role!=='host');$('ruleBox').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.r===(g.rule||'any')));
   $('bAddBot').disabled=$('bAddLocal').disabled=n>=4;
   $('bStart').disabled=n<2;$('bStart').textContent=n<2?'Waiting for a second player':'Deal the cards';
   $('lHint').textContent=role==='host'?(n<2?'Send the invite, or share the code. The other player opens the link on their phone.':'Up to 4 players. Deal when everyone is in.'):`Waiting for ${pn(g,g.players[0]&&g.players[0].id)} to deal…`;
