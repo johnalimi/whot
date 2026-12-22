@@ -719,7 +719,7 @@ refreshResume();
 
 /* ---------- lobby ---------- */
 function setNet(k,t){netState=k;const n=$('lNet');n.className='net '+(k==='ok'?'ok':k==='bad'?'bad':'');n.textContent=t;$('gDot').className='dot '+(k==='ok'?'':k==='bad'?'bad':'mid')}
-function inviteURL(){return location.href.split(/[?#]/)[0]+'?join='+code}
+function inviteURL(){try{if(window.parent!==window&&window.parent.__hubLink)return window.parent.__hubLink('whot',code)}catch(e){}return location.href.split(/[?#]/)[0]+'?join='+code}
 $('bShare').onclick=async()=>{const url=inviteURL(),text=`Join my Whot game. Code: ${code}`;
   if(navigator.share){try{await navigator.share({title:'Whot',text,url});return}catch(e){if(e&&e.name==='AbortError')return}}copyLink()};
 $('bCopy').onclick=()=>copyLink();
