@@ -291,6 +291,10 @@ const GR_VID=(()=>{try{let v=localStorage.getItem('gr.vid');if(!v){v=Math.random
 let GR_ICE=null;if(!GR_OFF)fetch(GR_API+'/ice').then(r=>r.json()).then(j=>{if(j&&Array.isArray(j.iceServers))GR_ICE=j.iceServers}).catch(()=>{});
 const peerOpts=()=>GR_ICE?{debug:0,config:{iceServers:GR_ICE}}:{debug:0};
 function track(kind,x){if(GR_OFF)return;try{fetch(GR_API+'/event',{method:'POST',keepalive:true,body:JSON.stringify({kind,game:GR_GAME,vid:GR_VID,...(x||{})})}).catch(()=>{})}catch{}}
+/* live count in the admin portal when this game is opened on its own (inside the hub, the hub reports it) */
+if(window.parent===window&&!GR_OFF){const lp=()=>{try{if(document.visibilityState!=='visible')return;let inG=false;try{inG=!!code}catch{}
+  fetch(GR_API+'/live',{method:'POST',keepalive:true,body:JSON.stringify({vid:GR_VID,where:GR_GAME,inGame:inG,signed:!!localStorage.getItem('gr.user')})}).catch(()=>{})}catch{}};
+  setTimeout(lp,1500);setInterval(lp,60000);document.addEventListener('visibilitychange',lp)}
 if(window.parent===window&&!/[?&]speed=/.test(location.search)){track('visit');addEventListener('pagehide',()=>track('leave',{dur:Math.round((Date.now()-GR_T0)/1000)}),{once:true})}
 const PREFIX='jawhot-v1-',PROTO=1;
 const PCOL=['#e63946','#1d7fd8','#f4a020','#8e5cf0'];
