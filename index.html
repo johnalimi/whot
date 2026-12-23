@@ -453,6 +453,10 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 /* ---------- identity ---------- */
 let myPid=store.get('whot.pid');if(!myPid){myPid='p'+Math.random().toString(36).slice(2,10);store.set('whot.pid',myPid)}
 const cleanName=s=>String(s||'').replace(/\s+/g,' ').trim().slice(0,14);
+/* online match with strangers, started from the Game Room hub: ?online=<match>&room=<code>&host=1&players=a,b */
+const ONLINE=(()=>{try{const q=new URLSearchParams(location.search),id=q.get('online'),room=(q.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4);
+  const u=JSON.parse(localStorage.getItem('gr.user')||'null');if(!id||room.length!==4||!u||!u.name||!u.code)return null;
+  return{id,room,host:q.get('host')==='1',players:(q.get('players')||'').split(',').filter(Boolean),user:u,reported:false,tries:0,started:false}}catch{return null}})();
 $('nm').value=store.get('whot.name')||store.get('ludo.name')||'';
 $('nm').addEventListener('input',()=>store.set('whot.name',cleanName($('nm').value)));
 
@@ -608,8 +612,8 @@ function commit(){
 function hostBegin(resume){
   role='host';
   if(resume){code=resume.code;G=resume.G;G.players.forEach(p=>{if(p.kind==='remote')p.on=false})}
-  else{code=newCode();G={code,phase:'lobby',players:[{id:myPid,name:myName(),kind:'host',on:true}],deal:store.get('whot.deal')||6,rule:store.get('whot.rule')||'any',v:0,ev:[],evId:0,score:{}}}
-  G.code=code;G.ev=G.ev||[];commit();hostPeer(0,!!resume);
+  else{code=ONLINE&&ONLINE.host?ONLINE.room:newCode();G={code,phase:'lobby',players:[{id:myPid,name:myName(),kind:'host',on:true}],deal:store.get('whot.deal')||6,rule:store.get('whot.rule')||'any',v:0,ev:[],evId:0,score:{}}}
+  G.code=code;G.ev=G.ev||[];commit();hostPeer(0,!!resume);if(ONLINE&&ONLINE.host&&!resume)setTimeout(()=>onlineStart(true),30000);
   if(resume&&G.phase==='play')botCheck();
 }
 function hostPeer(tries,resuming){
@@ -622,7 +626,7 @@ function hostPeer(tries,resuming){
   p.on('disconnected',()=>{if(p!==peer||p.destroyed)return;setNet('mid','Reconnecting…');setTimeout(()=>{try{if(!p.destroyed)p.reconnect()}catch{}},1500)});
   p.on('error',e=>{if(p!==peer)return;
     if(e.type==='unavailable-id'){
-      if(!resuming&&G.phase==='lobby'&&G.players.length===1&&tries<4){code=newCode();G.code=code;commit()}
+      if(!resuming&&!ONLINE&&G.phase==='lobby'&&G.players.length===1&&tries<4){code=newCode();G.code=code;commit()}
       else setNet('mid','Reconnecting…');
       setTimeout(()=>hostPeer(tries+1,resuming),resuming?3000:200);
     }else if(['network','server-error','socket-error','socket-closed'].includes(e.type)){setNet('bad','No connection — retrying');setTimeout(()=>{if(p===peer)hostPeer(tries+1,resuming)},4000)}
@@ -641,7 +645,7 @@ function hostMsg(c,d){
     c.pid=p.id;const old=conns.get(p.id);if(old&&old!==c)try{old.close()}catch{}
     conns.set(p.id,c);p.on=true;if(G.phase==='lobby')p.name=nm;
     try{c.send({t:'you',pid:p.id})}catch{}
-    commit();
+    commit();onlineStart(false);
   }else if(d.t==='act'&&c.pid&&d.a){const e=act(c.pid,d.a);if(e)try{c.send({t:'err',m:e})}catch{}}
   else if(d.t==='react'&&c.pid)relayReact(c.pid,d.e);
   else if(d.t==='ping'){try{c.send({t:'pong'})}catch{}}
@@ -660,6 +664,7 @@ function guestBegin(c){
   p.on('open',()=>{if(p===peer)dial()});
   p.on('error',e=>{if(p!==peer)return;
     if(e.type==='peer-unavailable'){
+      if(!everConnected&&ONLINE&&ONLINE.tries++<12){setNet('mid','Waiting for the host…');redial(2500);return}
       if(!everConnected){leave(true);homeError(`No game found with code ${code}. Check the code, and that the host still has the game open.`)}
       else{setNet('mid','Host is away — retrying…');redial(3000)}
     }else if(['network','server-error','socket-error','socket-closed'].includes(e.type)){setNet('bad','No connection — retrying…');redial(4000)}
@@ -1048,6 +1053,7 @@ $('gMenu').onclick=async()=>{
     if(ok){if(role==='guest'){const c=code;leave();store.set('whot.guest',{code:c,t:Date.now()});refreshResume()}else leave()}}
 };
 function showOver(v){
+  onlineReport(v);
   $('over')?.remove();closeTray();const win=v.winner,iWon=win===v.me&&!(role==='host'&&localHumans(G).length>1);
   const tot=id=>(v.reveal&&v.reveal[id]||[]).reduce((a,c)=>a+cn(c),0);
   const rows=[...v.order].sort((a,b)=>(a===win?-1:b===win?1:tot(a)-tot(b))).map(id=>{const p=v.players.find(x=>x.id===id)||{};const h=(v.reveal&&v.reveal[id])||[];
@@ -1073,6 +1079,23 @@ function confetti(){
       x.fill();x.restore()});
     if(t-t0<4200)requestAnimationFrame(f);else{x.clearRect(0,0,innerWidth,innerHeight);cv.hidden=true}})(t0);
 }
+
+/* ---------- online matches ---------- */
+function onlineStart(timeout){
+  if(!ONLINE||!ONLINE.host||ONLINE.started||role!=='host'||!G||G.phase!=='lobby')return;
+  const here=G.players.filter(p=>p.kind!=='bot'&&p.on).length;
+  if(!timeout&&here<Math.max(2,ONLINE.players.length))return;
+  if(G.players.length<2){G.players.push({id:'b'+Math.random().toString(36).slice(2,8),name:'Tunde',kind:'bot',on:true});commit()}
+  ONLINE.started=true;setTimeout(()=>{if(G&&G.phase==='lobby'){sfx.shuffle();startRound()}},timeout?200:1500);
+}
+function onlineReport(v){
+  if(!ONLINE||ONLINE.reported||!v||!v.winner)return;ONLINE.reported=true;
+  const w=(v.players.find(p=>p.id===v.winner)||{}).name;
+  fetch(GR_API+'/match/result',{method:'POST',body:JSON.stringify({match:ONLINE.id,code:ONLINE.user.code,winners:w?[w]:[]})})
+    .then(r=>r.json()).then(j=>{if(j&&j.scored)toast(j.ranked?'Result added to the leaderboard':'Result saved (unranked: same network)')}).catch(()=>{});
+}
+if(ONLINE){$('nm').value=cleanName(ONLINE.user.name);try{history.replaceState(null,'',location.pathname)}catch{}
+  if(ONLINE.host)setTimeout(()=>hostBegin(null),300);else setTimeout(()=>guestBegin(ONLINE.room),2500)}
 
 /* ---------- start-up: invite links ---------- */
 {const m=location.search.match(/[?&]join=([A-Za-z0-9]{4})/)||location.hash.match(/^#([A-Za-z0-9]{4})$/);
