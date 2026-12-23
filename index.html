@@ -970,6 +970,9 @@ function renderStatus(){
     else if(v.cont==='pick2'){h=`${esc(pn(v,nextOfV(v,v.me)))} picked 2 — play again`;s=can?'Match the 2, or another 2 to make them pick again':'No match — go market'}
     else if(v.cont==='pick3'){h=`${esc(pn(v,nextOfV(v,v.me)))} picked 3 — play again`;s=can?'Match the 5, or another 5 to pile it on':'No match — go market'}
     else{h=you;s=can?(sel.length?'Add matching cards, or tap Play':'Tap a card, then Play — or drag it to the pile'):'No match — go to market'}
+    /* house rule: no finishing on a special card. Say so, instead of just greying out Play. */
+    if(!can&&D.hand.some(c=>!why(v,D.hand,[c],false)))s=v.pending?'You can’t finish on a 5 — tap Pick 3':'You can’t finish on a 2, 5, 8 or Joker — go market';
+    else if(sel.length){const e=why(v,D.hand,sel);if(e&&!why(v,D.hand,sel,false))s=e}
   }else{
     const p=v.players.find(x=>x.id===t)||{};
     if(p.kind==='remote'&&!p.on){h=`${nm}’s turn`;s='Waiting for them to reconnect…'}
