@@ -289,6 +289,14 @@ const SPD=+(new URLSearchParams(location.search).get('speed'))||1;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms*SPD));
 const clone=o=>JSON.parse(JSON.stringify(o));
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}},del(k){try{localStorage.removeItem(k)}catch{}}};
+/* Game Room API: relay servers for tricky networks + anonymous counts (visits, games started/finished) */
+const GR_API='https://gameroom-api.ame-oom.workers.dev',GR_GAME='whot',GR_T0=Date.now();
+const GR_OFF=/[?&]speed=/.test(location.search)||location.protocol==='file:'||/^(localhost|127\.)/.test(location.hostname);
+const GR_VID=(()=>{try{let v=localStorage.getItem('gr.vid');if(!v){v=Math.random().toString(36).slice(2,12);localStorage.setItem('gr.vid',v)}return v}catch{return''}})();
+let GR_ICE=null;if(!GR_OFF)fetch(GR_API+'/ice').then(r=>r.json()).then(j=>{if(j&&Array.isArray(j.iceServers))GR_ICE=j.iceServers}).catch(()=>{});
+const peerOpts=()=>GR_ICE?{debug:0,config:{iceServers:GR_ICE}}:{debug:0};
+function track(kind,x){if(GR_OFF)return;try{fetch(GR_API+'/event',{method:'POST',keepalive:true,body:JSON.stringify({kind,game:GR_GAME,vid:GR_VID,...(x||{})})}).catch(()=>{})}catch{}}
+if(window.parent===window&&!/[?&]speed=/.test(location.search)){track('visit');addEventListener('pagehide',()=>track('leave',{dur:Math.round((Date.now()-GR_T0)/1000)}),{once:true})}
 const PREFIX='jawhot-v1-',PROTO=1;
 const PCOL=['#e63946','#1d7fd8','#f4a020','#8e5cf0'];
 
@@ -504,7 +512,7 @@ function viewFor(pid){
     winner:g.winner||null,how:g.how||null,reveal:g.phase==='over'?g.hands:null};
 }
 function startRound(){
-  const ps=G.players;if(ps.length<2)return;stopT();
+  const ps=G.players;if(ps.length<2)return;stopT();track('start',{room:code,n:ps.length,bots:ps.filter(p=>p.kind==='bot').length});
   G.order=ps.map(p=>p.id);
   const deck=shuffle([...Array(CARDS.length).keys()]),per=Math.max(3,Math.min(12,G.deal|0||6));
   G.hands={};G.order.forEach(id=>G.hands[id]=[]);
@@ -530,7 +538,7 @@ function draw(pid,n,whyd){
 function finish(pid,how){
   stopT();
   if(how==='dry'){const tot=id=>G.hands[id].reduce((a,c)=>a+cn(c),0);pid=[...G.order].sort((a,b)=>tot(a)-tot(b)||G.hands[a].length-G.hands[b].length)[0]}
-  G.winner=pid;G.how=how;G.score[pid]=(G.score[pid]||0)+1;G.phase='over';G.pending=null;G.cont=null;G.turn=null;
+  G.winner=pid;G.how=how;track('finish',{room:code,n:G.players.length,info:how});G.score[pid]=(G.score[pid]||0)+1;G.phase='over';G.pending=null;G.cont=null;G.turn=null;
   ev({t:'say',k:how==='dry'?'dry':'check',pid});commit();
 }
 function doPlay(pid,cards){
@@ -608,7 +616,7 @@ function hostPeer(tries,resuming){
   if(!window.Peer){setNet('bad','Offline — this phone only');return}
   try{peer&&peer.destroy()}catch{}
   setNet('mid','Connecting…');
-  const p=peer=new Peer(PREFIX+code,{debug:0});
+  const p=peer=new Peer(PREFIX+code,peerOpts());
   p.on('open',()=>{if(p!==peer)return;setNet('ok',G.phase==='lobby'?'Ready — waiting for players':'Online')});
   p.on('connection',c=>{c.on('data',d=>hostMsg(c,d));c.on('close',()=>dropConn(c));c.on('error',()=>dropConn(c))});
   p.on('disconnected',()=>{if(p!==peer||p.destroyed)return;setNet('mid','Reconnecting…');setTimeout(()=>{try{if(!p.destroyed)p.reconnect()}catch{}},1500)});
@@ -648,7 +656,7 @@ function guestBegin(c){
   goto('lobby');renderLobbyShell();setNet('mid','Finding game '+code+'…');
   if(!window.Peer){homeError('Could not load the connection library. Check your internet and reload.');return}
   try{peer&&peer.destroy()}catch{}
-  const p=peer=new Peer({debug:0});
+  const p=peer=new Peer(peerOpts());
   p.on('open',()=>{if(p===peer)dial()});
   p.on('error',e=>{if(p!==peer)return;
     if(e.type==='peer-unavailable'){
