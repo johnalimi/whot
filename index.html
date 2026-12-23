@@ -1347,9 +1347,10 @@ function showOver(v){
   const el=document.createElement('div');el.className='dlg';el.id='over';
   el.innerHTML=`<div class="dbox over"><div class="ttl">Check up!</div><h3>${iWon?'You win! 🎉':esc(pn(v,win))+' wins!'}</h3>${v.how==='dry'?'<p>The market ran dry — lowest count wins.</p>':''}
   <ol class="stand">${rows}</ol>
-  <div class="row" style="flex-direction:column;width:100%">${role==='host'?'<button class="btn pri big" id="again">Next round</button><button class="btn" id="toLobby">Change players or cards</button>':'<p class="hint">Waiting for the host to deal the next round…</p>'}<button class="btn ghost" id="seeT">See the table</button><button class="btn ghost" id="endG">${role==='host'?'End game':'Leave game'}</button></div></div>`;
+  <div class="row" style="flex-direction:column;width:100%">${role==='host'?'<button class="btn pri big" id="again">Next round</button><button class="btn" id="toLobby">Change players or cards</button>':'<p class="hint">Waiting for the host to deal the next round…</p>'}<div class="row" style="flex-direction:row;gap:8px;width:100%"><button class="btn ghost" id="oRx" style="flex:1">😄 React</button><button class="btn ghost" id="oCh" style="flex:1">💬 Chat</button></div><button class="btn ghost" id="seeT">See the table</button><button class="btn ghost" id="endG">${role==='host'?'End game':'Leave game'}</button></div></div>`;
   document.body.appendChild(el);
   if(role==='host'){$('again').onclick=()=>{el.remove();sfx.shuffle();startRound()};$('toLobby').onclick=()=>{el.remove();G.phase='lobby';commit()}}
+  $('oRx').onclick=e=>{e.stopPropagation();$('bReact').click()};$('oCh').onclick=e=>{e.stopPropagation();$('bChat').click()};
   $('endG').onclick=async()=>{el.style.display='none';if(!await endOrLeave())el.style.display=''};
   $('seeT').onclick=()=>{el.remove();const b=document.createElement('button');b.className='btn pri';b.textContent='Show results';b.style.cssText='position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 16px);transform:translateX(-50%);z-index:40';b.id='showRes';b.onclick=()=>{b.remove();showOver(V)};$('showRes')?.remove();document.body.appendChild(b)};
   if(win===v.me||role==='host'&&localHumans(G).some(p=>p.id===win)){sfx.win();buzz([60,60,140]);confetti()}else sfx.lose();
