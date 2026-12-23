@@ -226,6 +226,7 @@ display:grid;place-items:center;overflow:hidden}
       <div class="bigCode" id="lCode">····</div>
       <div class="net" id="lNet">Connecting…</div>
       <div class="row" id="shareRow"><button id="bShare" class="btn pri">Invite</button><button id="bCopy" class="btn">Copy link</button><button id="bQR" class="btn">QR code</button></div>
+      <button id="bFrInv" class="btn" hidden style="width:100%;margin-top:8px">👥 Invite Game Room friends</button>
     </div>
     <h3>Players</h3>
     <ul id="lPlayers" class="plist"></ul>
@@ -788,7 +789,9 @@ function renderLobbyShell(){
   $('hostTools').hidden=role!=='host';$('bStart').hidden=role!=='host';$('shareRow').hidden=role!=='host';
   $('lPlayers').innerHTML='';$('dealBox').hidden=true;$('ruleBox').hidden=true;$('lHint').textContent=role==='guest'?'Connecting to the host…':'';
 }
-function renderLobby(g){
+function frInvBtn(){const b=$('bFrInv');if(!b)return;let ok=false;try{ok=window.parent!==window&&!!window.parent.__hubCanInvite&&window.parent.__hubCanInvite()}catch{}b.hidden=!ok}
+$('bFrInv').onclick=()=>{try{window.parent.__hubInviteFor(GR_GAME,code)}catch{}};
+function renderLobby(g){frInvBtn();
   renderLobbyShell();const n=g.players.length;
   $('lPlayers').innerHTML=g.players.map((p,k)=>{
     const tag=p.id===g.me?'You':p.kind==='host'?'Host':p.kind==='bot'?'Computer':p.kind==='local'?'On the host’s phone':p.on?'Joined':'Disconnected';
