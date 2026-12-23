@@ -356,13 +356,14 @@ function fits(g,c){
   const t=topOf(g);if(t==null||cn(c)===20||cn(t)===20)return true;
   return cs(c)===cs(t)||cn(c)===cn(t);
 }
-// null when the play is allowed, otherwise the reason. full=false skips the "can't finish on a special" check (used while picking cards)
+// null when the play is allowed, otherwise the reason. full=false skips the "can't block with your last card" check (used while picking cards).
+// House rule: you win only when your LAST card is a normal one. A 2, 5, 8 or Joker as your last card is allowed, but the game goes on and you go market.
 function why(g,hand,cards,full=true){
   if(!cards.length)return 'Pick a card first';
   if(new Set(cards).size!==cards.length||!cards.every(c=>hand.includes(c)))return 'Those cards aren’t in your hand';
   if(g.pending){
     if(cards.length!==1||cn(cards[0])!==5)return 'Only a 5 can block a pick 3';
-    if(full&&hand.length===1)return 'You can’t finish on a special card';
+    if(full&&hand.length===1)return 'You can’t block with your last card — tap Pick 3';
     return null;
   }
   if(!fits(g,cards[0])){const t=topOf(g);return g.cont==='hold'?`Hold on: play a ${SNAME[cs(t)]} or an 8`:`That doesn’t match: play a ${SNAME[cs(t)]} or a ${cn(t)}`}
@@ -370,7 +371,6 @@ function why(g,hand,cards,full=true){
     if(cards.some(c=>SOLO.has(cn(c))))return 'Pick 2, pick 3 and Jokers go down one at a time';
     if(!cards.every(c=>cn(c)===cn(cards[0])))return 'Cards dropped together must all be the same number';
   }
-  if(full&&cards.length===hand.length&&isSpec(cards[cards.length-1]))return 'You can’t finish on a special card (2, 5, 8 or Joker)';
   return null;
 }
 const canPlay=(g,hand)=>hand.some(c=>!why(g,hand,[c]));
@@ -487,7 +487,7 @@ function rulesHTML(){
   ${R(cardIdx('c',2),'<b>2 · Pick two.</b> The next player picks 2 straight away — no blocking. You play again; another 2 makes them pick again. It ends when you play a normal card.')}
   ${R(cardIdx('t',5),'<b>5 · Pick three.</b> The next player can block with a 5 (then nobody picks). If not, they pick 3 and you play again — another 5 piles it on. A normal card ends it.')}
   ${R(null,'<b>Market:</b> pick one card instead of playing — any time, or only when you have no match if the host chose that. 2s, 5s and Jokers go down one at a time.')}
-  ${R(cardIdx('q',14),'<b>To win</b>, your last card must be a normal card — you can’t finish on a 2, 5, 8 or Joker. Last card and semi-last card are called out for you. Empty your hand: <b>Check up!</b>')}
+  ${R(cardIdx('q',14),'<b>To win</b>, your last card must be a normal card. You can still play a 2, 5, 8 or Joker as your last card, but you don’t win on it: go market and keep going. Last card and semi-last card are called out for you. Empty your hand on a normal card: <b>Check up!</b>')}
   </div>`}
 const showRules=()=>ask({title:'House rules',html:rulesHTML(),buttons:[{label:'Got it',cls:'pri',val:0}]});
 $('bHow').onclick=showRules;$('bRules2').onclick=showRules;
@@ -559,7 +559,7 @@ function doPlay(pid,cards){
   G.pile.push(...cards);
   const n=cn(cards[cards.length-1]);
   if(G.pending){G.pending=null;G.cont=null;ev({t:'play',pid,cards,fx:'block'});announce(pid);G.turn=nextOf(pid);commit();botCheck();return null}
-  if(!hand.length){ev({t:'play',pid,cards});finish(pid,'out');return null}
+  if(!hand.length&&!isSpec(cards[cards.length-1])){ev({t:'play',pid,cards});finish(pid,'out');return null}
   if(n===20){G.cont='joker';ev({t:'play',pid,cards,fx:'joker'});announce(pid)}
   else if(n===8){G.cont='hold';ev({t:'play',pid,cards,fx:'hold'});announce(pid)}
   else if(n===2){const t=nextOf(pid);G.cont='pick2';ev({t:'play',pid,cards,fx:'pick2',to:t});announce(pid);if(!draw(t,2,'pick2'))return null}
@@ -592,7 +592,7 @@ function botChoose(pid){
   for(const o of opts){if(why(G,hand,o))continue;
     const rest=hand.filter(c=>!o.includes(c)),n=cn(o[o.length-1]);
     let sc=o.length*10+o.reduce((a,c)=>a+(cn(c)%20),0)*.3;
-    if(!rest.length)sc+=1000;
+    if(!rest.length)sc+=isSpec(o[o.length-1])?-40:1000;
     if(n===20)sc-=rest.length>3?26:2;
     if(n===2)sc+=12+(oppN<=3?22:0);
     if(n===5)sc+=10+(oppN<=3?22:0);
@@ -628,7 +628,7 @@ function hostPeer(tries,resuming){
   const p=peer=new Peer(PREFIX+code,peerOpts());
   p.on('open',()=>{if(p!==peer)return;setNet('ok',G.phase==='lobby'?'Ready — waiting for players':'Online')});
   p.on('connection',c=>{c.on('data',d=>hostMsg(c,d));c.on('close',()=>dropConn(c));c.on('error',()=>dropConn(c))});
-  p.on('disconnected',()=>{if(p!==peer||p.destroyed)return;setNet('mid','Reconnecting…');setTimeout(()=>{try{if(!p.destroyed)p.reconnect()}catch{}},1500)});
+  p.on('disconnected',()=>{if(p!==peer||p.destroyed)return;setNet(navigator.onLine?'mid':'bad',navigator.onLine?'Reconnecting…':'You’re offline — reconnecting…');setTimeout(()=>{try{if(!p.destroyed)p.reconnect()}catch{}},1500)});
   p.on('error',e=>{if(p!==peer)return;
     if(e.type==='unavailable-id'){
       if(!resuming&&!ONLINE&&G.phase==='lobby'&&G.players.length===1&&tries<4){code=newCode();G.code=code;commit()}
@@ -638,11 +638,12 @@ function hostPeer(tries,resuming){
   });
 }
 function hostMsg(c,d){
-  if(!d||typeof d!=='object'||!G)return;
+  if(!d||typeof d!=='object'||!G)return;c.seen=Date.now();
   if(d.t==='hello'){
     const pid=String(d.pid||'').slice(0,40),nm=cleanName(d.name)||'Guest';if(!pid)return;
     let p=G.players.find(x=>x.id===pid);
-    if(!p&&G.phase!=='lobby')p=G.players.find(x=>x.kind==='remote'&&!x.on&&x.name.toLowerCase()===nm.toLowerCase());
+    if(!p&&G.phase!=='lobby')p=G.players.find(x=>(x.kind==='remote'&&!x.on||x.was==='remote')&&x.name.toLowerCase()===nm.toLowerCase());
+    if(p&&p.was==='remote'){p.kind='remote';delete p.was;ev({t:'say',k:'back',pid:p.id})}
     if(!p){
       if(G.phase!=='lobby'||G.players.length>=4){try{c.send({t:'full',why:G.phase!=='lobby'?'started':'full'})}catch{}setTimeout(()=>{try{c.close()}catch{}},600);return}
       p={id:pid,name:nm,kind:'remote',on:true};G.players.push(p);
@@ -653,10 +654,22 @@ function hostMsg(c,d){
     commit();onlineStart(false);
   }else if(d.t==='act'&&c.pid&&d.a){const e=act(c.pid,d.a);if(e)try{c.send({t:'err',m:e})}catch{}}
   else if(d.t==='react'&&c.pid)relayReact(c.pid,d.e);
+  else if(d.t==='bye'&&c.pid)playerLeft(c.pid,true);
   else if(d.t==='ping'){try{c.send({t:'pong'})}catch{}}
 }
+/* guests ping every 4s; a phone that has gone quiet for 14s has dropped (WebRTC often never reports the close) */
+setInterval(()=>{if(role!=='host')return;const now=Date.now();for(const c of [...conns.values()])if(c.seen&&now-c.seen>14000){try{c.close()}catch{}dropConn(c)}},4000);
 function relayReact(pid,e){e=String(e||'').slice(0,40);if(!e)return;for(const c of conns.values())if(c.open)try{c.send({t:'react',pid,e})}catch{}showReact(pid,e)}
-function dropConn(c){if(!c.pid||conns.get(c.pid)!==c)return;conns.delete(c.pid);const p=G&&G.players.find(x=>x.id===c.pid);if(p){p.on=false;commit()}}
+function dropConn(c){if(!c.pid||conns.get(c.pid)!==c)return;conns.delete(c.pid);const p=G&&G.players.find(x=>x.id===c.pid);if(!p)return;p.on=false;commit();
+  /* no goodbye message: their phone or network dropped. After 20s, offer to let the computer play for them. */
+  if(G.phase==='play')setTimeout(()=>{if(!G||p.on||p.kind!=='remote'||G.phase!=='play'||role!=='host')return;
+    ask({title:`${p.name} lost connection`,text:'They may come back in a moment. Or the computer can play their cards until they rejoin.',buttons:[{label:'Computer plays for them',cls:'pri',val:1},{label:'Keep waiting',val:0}]})
+      .then(v=>{if(v&&G&&!p.on&&p.kind==='remote')playerLeft(p.id,false)})},20000)}
+/* a guest left (said bye) or the host chose to replace them: in the lobby they're removed; mid-game the computer takes over their cards until they rejoin */
+function playerLeft(pid,said){const p=G&&G.players.find(x=>x.id===pid);if(!p||p.kind!=='remote')return;
+  const c=conns.get(pid);conns.delete(pid);try{c&&c.close()}catch{}
+  if(G.phase==='lobby'){G.players=G.players.filter(x=>x!==p);commit();toast(`${p.name} left`);return}
+  p.was='remote';p.kind='bot';p.on=true;ev({t:'say',k:'left',pid,how:said?'left':'lost'});commit();botCheck()}
 
 /* ---------- guest networking ---------- */
 let pingT=null,lastPong=0,dialT=null;
@@ -671,12 +684,21 @@ function guestBegin(c){
     if(e.type==='peer-unavailable'){
       if(!everConnected&&ONLINE&&ONLINE.tries++<12){setNet('mid','Waiting for the host…');redial(2500);return}
       if(!everConnected){leave(true);homeError(`No game found with code ${code}. Check the code, and that the host still has the game open.`)}
-      else{setNet('mid','Host is away — retrying…');redial(3000)}
+      else{lostHost();redial(3000)}
     }else if(['network','server-error','socket-error','socket-closed'].includes(e.type)){setNet('bad','No connection — retrying…');redial(4000)}
   });
   p.on('disconnected',()=>{if(p!==peer||p.destroyed)return;setTimeout(()=>{try{if(!p.destroyed)p.reconnect()}catch{}},1500)});
-  clearInterval(pingT);pingT=setInterval(()=>{if(conn&&conn.open){try{conn.send({t:'ping'})}catch{}if(lastPong&&Date.now()-lastPong>14000){lastPong=0;try{conn.close()}catch{}redial(200)}}},4000);
+  clearInterval(pingT);pingT=setInterval(()=>{checkLost();if(conn&&conn.open){try{conn.send({t:'ping'})}catch{}if(lastPong&&Date.now()-lastPong>14000){lastPong=0;try{conn.close()}catch{}redial(200)}}},4000);
 }
+/* guest lost the host without a goodbye: say whose side it is, and after 20s ask what to do */
+let lostSince=0,lostAsked=false;
+const hostName=()=>{const h=V&&V.players&&V.players.find(p=>p.kind==='host');return h?h.name:'the host'};
+function lostHost(){if(!everConnected)return;lostSince=lostSince||Date.now();
+  setNet(navigator.onLine?'mid':'bad',navigator.onLine?`Can’t reach ${hostName()} — retrying…`:'You’re offline — reconnecting…')}
+function checkLost(){if(role!=='guest'||!lostSince||lostAsked||Date.now()-lostSince<20000||(conn&&conn.open))return;lostAsked=true;const h=hostName(),off=!navigator.onLine;
+  ask({title:off?'You’re offline':`Can’t reach ${h}`,text:off?'Your phone lost its internet connection. The game carries on when you’re back online.':`${h}’s phone isn’t answering. They may have lost connection or closed the game.`,
+    buttons:[{label:'Keep trying',cls:'pri',val:0},{label:'Leave game',val:1}]}).then(v=>{if(v)leave();else{lostAsked=false;lostSince=Date.now()}})}
+addEventListener('offline',()=>{if(role==='guest'&&everConnected)lostHost();else if(role==='host')setNet('bad','You’re offline — reconnecting…')});
 function redial(ms){clearTimeout(dialT);dialT=setTimeout(()=>{if(role==='guest')dial()},ms)}
 function dial(){
   if(!peer||peer.destroyed||role!=='guest')return;
@@ -685,14 +707,15 @@ function dial(){
   try{conn&&conn.close()}catch{}
   const c=conn=peer.connect(PREFIX+code,{serialization:'json',reliable:true});
   const to=setTimeout(()=>{if(c===conn&&!c.open){try{c.close()}catch{}redial(500)}},9000);
-  c.on('open',()=>{clearTimeout(to);everConnected=true;lastPong=Date.now();c.send({t:'hello',pid:myPid,name:myName()});setNet('ok','Connected')});
+  c.on('open',()=>{clearTimeout(to);everConnected=true;lastPong=Date.now();lostSince=0;if(lostAsked){lostAsked=false;$('dlg').hidden=true}c.send({t:'hello',pid:myPid,name:myName()});setNet('ok','Connected')});
   c.on('data',d=>{if(c!==conn||!d)return;lastPong=Date.now();
     if(d.t==='state'&&d.V){if((d.V.proto||1)!==PROTO&&!window.__warned){window.__warned=1;ask({title:'Update needed',text:'The other phone is on a different version of the game. Refresh both phones, then tap Resume on the host and Rejoin on the other.',buttons:[{label:'OK',cls:'pri',val:0}]})}applyState(d.V)}
     else if(d.t==='you'&&d.pid){if(d.pid!==myPid){myPid=d.pid;store.set('whot.pid',myPid)}}
     else if(d.t==='err'&&d.m){toast(d.m);sfx.bad();busy=false;if(V&&D)renderButtons()}
     else if(d.t==='react')showReact(d.pid,d.e);
-    else if(d.t==='full'){leave(true);homeError(d.why==='started'?'That game has already started.':'That game is full (4 players).')}});
-  c.on('close',()=>{if(c!==conn||role!=='guest')return;setNet('mid','Reconnecting…');redial(1500)});
+    else if(d.t==='full'){leave(true);homeError(d.why==='started'?'That game has already started.':'That game is full (4 players).')}
+    else if(d.t==='ended'){const by=cleanName(d.by)||'The host';leave();ask({title:`${by} ended the game`,text:'The host closed this game for everyone.',buttons:[{label:'OK',cls:'pri',val:0}]})}});
+  c.on('close',()=>{if(c!==conn||role!=='guest')return;lostHost();redial(1500)});
   c.on('error',()=>{if(c!==conn)return;redial(2000)});
 }
 document.addEventListener('visibilitychange',()=>{
@@ -714,10 +737,14 @@ function sendReact(e){if(role==='host')relayReact(V.me,e);else if(conn&&conn.ope
 function myName(){return cleanName($('nm').value)||'Player'}
 function homeError(m){goto('home');$('homeErr').textContent=m;refreshResume()}
 function leave(silent){
-  stopT();clearTimeout(dialT);clearInterval(pingT);
-  if(role==='host'){store.del('whot.host');for(const c of conns.values())try{c.close()}catch{}}
+  stopT();clearTimeout(dialT);clearInterval(pingT);lostSince=0;lostAsked=false;
+  /* tell the others before closing: the host ends the game for everyone; a guest says goodbye */
+  const open=role==='host'?[...conns.values()]:conn?[conn]:[],msg=role==='host'?{t:'ended',by:myName()}:{t:'bye'},oldPeer=peer;let said=false;
+  for(const c of open)if(c&&c.open)try{c.send(msg);said=true}catch{}
+  if(role==='host')store.del('whot.host');
   if(role==='guest')store.del('whot.guest');
-  conns.clear();try{peer&&peer.destroy()}catch{}peer=null;conn=null;role=null;G=null;V=null;D=null;sel=[];
+  setTimeout(()=>{for(const c of open)try{c.close()}catch{}try{oldPeer&&oldPeer.destroy()}catch{}},said?500:0);
+  conns.clear();peer=null;conn=null;role=null;G=null;V=null;D=null;sel=[];
   q=Promise.resolve();$('over')?.remove();$('curtain')?.remove();closeTray();
   if(!silent){goto('home');refreshResume()}
 }
@@ -859,6 +886,8 @@ async function playEvent(e,v,quick){
     if(!P)return;
     if(e.k==='reshuffle'){toast('Market ran out — the pile was shuffled in');sfx.shuffle();await sleep(400)}
     else if(e.k==='last'||e.k==='semi'){banner(e.k,pn(v,e.pid));await sleep(900)}
+    else if(e.k==='left'){toast(`${pn(v,e.pid)} ${e.how==='lost'?'lost connection':'left the game'} — the computer is playing for them`,4500);await sleep(300)}
+    else if(e.k==='back'){toast(`${pn(v,e.pid)} is back`);await sleep(200)}
     else if(e.k==='check'||e.k==='dry'){banner(e.k,e.k==='dry'?'Lowest count wins':pn(v,e.pid)+' wins!');await sleep(1100)}
   }
 }
@@ -971,7 +1000,8 @@ function renderStatus(){
     else if(v.cont==='pick3'){h=`${esc(pn(v,nextOfV(v,v.me)))} picked 3 — play again`;s=can?'Match the 5, or another 5 to pile it on':'No match — go market'}
     else{h=you;s=can?(sel.length?'Add matching cards, or tap Play':'Tap a card, then Play — or drag it to the pile'):'No match — go to market'}
     /* house rule: no finishing on a special card. Say so, instead of just greying out Play. */
-    if(!can&&D.hand.some(c=>!why(v,D.hand,[c],false)))s=v.pending?'You can’t finish on a 5 — tap Pick 3':'You can’t finish on a 2, 5, 8 or Joker — go market';
+    if(!D.hand.length&&!v.pending)s='No cards left — go market. You can’t win on a 2, 5, 8 or Joker';
+    else if(!can&&D.hand.some(c=>!why(v,D.hand,[c],false)))s='You can’t block with your last card — tap Pick 3';
     else if(sel.length){const e=why(v,D.hand,sel);if(e&&!why(v,D.hand,sel,false))s=e}
   }else{
     const p=v.players.find(x=>x.id===t)||{};
@@ -1057,7 +1087,7 @@ $('gMenu').onclick=async()=>{
   if(v==='hints'){hints=!hints;store.set('whot.hints',hints);renderHand();toast(hints?'Playable cards will glow':'Card hints off')}
   if(v==='voice'){voiceOn=!voiceOn;store.set('whot.voice',voiceOn);toast(voiceOn?'Voice calls on':'Voice calls off');if(voiceOn)callout('Hold on!')}
   if(v==='restart'){const ok=await ask({title:'Redeal?',text:'Everyone gets a fresh hand. Scores stay.',buttons:[{label:'Redeal',cls:'pri',val:1},{label:'Cancel',val:0}]});if(ok){G.first=(G.first||0)-1;startRound()}}
-  if(v==='leave'){const ok=await ask({title:isHost?'End the game?':'Leave the game?',text:isHost?'The game closes for everyone.':'You can rejoin later with the same code.',buttons:[{label:isHost?'End game':'Leave',cls:'pri',val:1},{label:'Cancel',val:0}]});
+  if(v==='leave'){const ok=await ask({title:isHost?'End the game?':'Leave the game?',text:isHost?'The game closes for everyone.':'The computer plays your cards until you rejoin with the same code.',buttons:[{label:isHost?'End game':'Leave',cls:'pri',val:1},{label:'Cancel',val:0}]});
     if(ok){if(role==='guest'){const c=code;leave();store.set('whot.guest',{code:c,t:Date.now()});refreshResume()}else leave()}}
 };
 function showOver(v){
@@ -1113,7 +1143,7 @@ if(ONLINE){$('nm').value=cleanName(ONLINE.user.name);try{history.replaceState(nu
   if(m){const c=m[1].toUpperCase();$('code').value=c;try{history.replaceState(null,'',location.pathname)}catch{}
     if(cleanName($('nm').value))guestBegin(c);else{$('homeErr').textContent='Add your name, then tap Join';$('nm').focus()}}}
 
-window.__whot={commit,get G(){return G},get V(){return V},get D(){return D},get role(){return role},get code(){return code},get busy(){return busy},get sel(){return sel},act,doPlay,doMarket,startRound,why,canPlay,CARDS,face,botChoose,tapCard,playSel,
+window.__whot={commit,leave,guestBegin,get G(){return G},get V(){return V},get D(){return D},get role(){return role},get code(){return code},get busy(){return busy},get sel(){return sel},act,doPlay,doMarket,startRound,why,canPlay,CARDS,face,botChoose,tapCard,playSel,
   get music(){return M.playing},get audio(){return AC&&AC.state}};
 }
 </script>
