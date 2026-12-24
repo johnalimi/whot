@@ -753,7 +753,7 @@ function leave(silent){
 /* ---------- home ---------- */
 function needName(){if(cleanName($('nm').value))return true;const n=$('nm');n.classList.remove('shake');void n.offsetWidth;n.classList.add('shake');n.focus();$('homeErr').textContent='Add your name first';return false}
 /* one tap to a game against the computer: no name, no code */
-$('bQuick').onclick=()=>{if(role)return;$('homeErr').textContent='';store.del('whot.guest');hostBegin(null);G.players.push({id:'b'+Math.random().toString(36).slice(2,8),name:myName()==='Tunde'?'Kemi':'Tunde',kind:'bot',on:true});sfx.shuffle();startRound()};
+$('bQuick').onclick=()=>{if(role)return;$('homeErr').textContent='';store.del('whot.guest');hostBegin(null);for(const nm of['Tunde','Kemi','Ada'].filter(n=>n!==myName()).slice(0,2))G.players.push({id:'b'+Math.random().toString(36).slice(2,8),name:nm,kind:'bot',on:true});sfx.shuffle();startRound()};
 $('bCreate').onclick=()=>{if(!needName())return;$('homeErr').textContent='';store.del('whot.guest');hostBegin(null)};
 $('bJoin').onclick=()=>{const c=$('code').value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!==4){$('homeErr').textContent='Codes are 4 letters';$('code').focus();return}if(!needName())return;$('homeErr').textContent='';guestBegin(c)};
 $('code').addEventListener('input',e=>{e.target.value=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4)});
