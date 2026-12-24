@@ -923,8 +923,9 @@ function renderOpps(){
     const fan=Array.from({length:shown},(_,k)=>{const off=k-(shown-1)/2;return `<div class="back" style="transform:translateX(calc(-50% + ${off*spread}px)) rotate(${off*5}deg)"></div>`}).join('');
     const tag=v.phase==='play'?(n===1?'<span class="tag">LAST CARD</span>':n===2?'<span class="tag semi">SEMI-LAST</span>':''):'';
     const sub=p.kind==='bot'?'Computer':p.kind==='remote'&&!p.on?'Offline':p.kind==='local'?'This phone':'';
+    const tight=others.length>2;// 3+ opponents: no room for the label and the wins together
     el.classList.toggle('act',act);
-    el.innerHTML=`<div class="who"><span class="av" style="--c:${pcol(v,id)}">${esc((p.name||'?')[0].toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${sub?esc(sub)+' · ':''}<span class="wins">${'★'.repeat(Math.min(p.score||0,5))}${(p.score||0)>5?'+'+(p.score-5):''}${p.score?'':'0 wins'}</span></small></span></div>
+    el.innerHTML=`<div class="who"><span class="av" style="--c:${pcol(v,id)}">${esc((p.name||'?')[0].toUpperCase())}</span><span><b>${esc(p.name)}</b><small>${sub&&!(tight&&p.score)?esc(sub)+(tight?'':' · '):''}<span class="wins">${'★'.repeat(Math.min(p.score||0,5))}${(p.score||0)>5?'+'+(p.score-5):''}${p.score||(tight&&sub)?'':'0 wins'}</span></small></span></div>
       <div class="fan">${fan}<span class="cnt">${n}</span></div>${tag}${act?'<span class="think"><i></i><i></i><i></i></span>':''}`;
   });
 }
