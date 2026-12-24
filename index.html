@@ -208,8 +208,10 @@ display:grid;place-items:center;overflow:hidden}
     <div class="hero"><div class="wob" id="hero"></div></div>
     <h1>Whot!</h1>
     <p class="sub">Two to four players, each on their own phone.</p>
+    <button id="bQuick" class="btn pri big">Play now<small style="font-size:.62em;font-weight:600;opacity:.8;margin-left:.5em">against the computer</small></button>
+    <div class="or" id="orQuick">or play with friends and family</div>
     <label class="fld">Your name<input id="nm" class="txt" maxlength="14" autocomplete="nickname" placeholder="Type your name"></label>
-    <button id="bCreate" class="btn pri big">Create a game</button>
+    <button id="bCreate" class="btn">Create a game</button>
     <div class="or">or join with a code</div>
     <div class="row"><input id="code" class="txt" maxlength="4" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="CODE" aria-label="Game code"><button id="bJoin" class="btn" style="flex:0 0 110px">Join</button></div>
     <button id="bResume" class="btn ghost" hidden></button>
@@ -750,6 +752,8 @@ function leave(silent){
 
 /* ---------- home ---------- */
 function needName(){if(cleanName($('nm').value))return true;const n=$('nm');n.classList.remove('shake');void n.offsetWidth;n.classList.add('shake');n.focus();$('homeErr').textContent='Add your name first';return false}
+/* one tap to a game against the computer: no name, no code */
+$('bQuick').onclick=()=>{if(role)return;$('homeErr').textContent='';store.del('whot.guest');hostBegin(null);G.players.push({id:'b'+Math.random().toString(36).slice(2,8),name:myName()==='Tunde'?'Kemi':'Tunde',kind:'bot',on:true});sfx.shuffle();startRound()};
 $('bCreate').onclick=()=>{if(!needName())return;$('homeErr').textContent='';store.del('whot.guest');hostBegin(null)};
 $('bJoin').onclick=()=>{const c=$('code').value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!==4){$('homeErr').textContent='Codes are 4 letters';$('code').focus();return}if(!needName())return;$('homeErr').textContent='';guestBegin(c)};
 $('code').addEventListener('input',e=>{e.target.value=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4)});
@@ -1388,7 +1392,7 @@ if(ONLINE){$('nm').value=cleanName(ONLINE.user.name);try{history.replaceState(nu
 /* ---------- start-up: invite links ---------- */
 {const m=location.search.match(/[?&]join=([A-Za-z0-9]{4})/)||location.hash.match(/^#([A-Za-z0-9]{4})$/);
   if(m){const c=m[1].toUpperCase();$('code').value=c;try{history.replaceState(null,'',location.pathname)}catch{}
-    if(cleanName($('nm').value))guestBegin(c);else{$('homeErr').textContent='Add your name, then tap Join';$('nm').focus()}}}
+    if(cleanName($('nm').value))guestBegin(c);else{$('bQuick').hidden=$('orQuick').hidden=true;$('homeErr').textContent='Add your name, then tap Join';$('nm').focus()}}}
 
 window.__whot={commit,leave,guestBegin,get G(){return G},get V(){return V},get D(){return D},get role(){return role},get code(){return code},get busy(){return busy},get sel(){return sel},act,doPlay,doMarket,startRound,why,canPlay,CARDS,face,botChoose,tapCard,playSel,
   get music(){return M.playing},get audio(){return AC&&AC.state}};
