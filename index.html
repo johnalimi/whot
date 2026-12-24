@@ -1398,5 +1398,16 @@ window.__whot={commit,leave,guestBegin,get G(){return G},get V(){return V},get D
   get music(){return M.playing},get audio(){return AC&&AC.state}};
 }
 </script>
+<script>
+/* opened on its own (an ad or a direct link), not inside the hub: show the way to the other games */
+if(window.parent===window)(()=>{
+  const ALL=[['ludo','🎲','Ludo'],['whot','🃏','Whot'],['imposter','🕵️','Imposter'],['chess','♞\uFE0E','Chess']],here='whot';
+  const st=document.createElement('style');st.textContent='.moreG{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;flex-wrap:nowrap}.moreG a{flex:none!important}#over .moreG{flex-wrap:wrap}#over .moreG span{width:100%;text-align:center}.moreG span{font-size:13px;opacity:.75;white-space:nowrap}.moreG a{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 10px;border-radius:999px;background:rgba(255,255,255,.12);color:inherit;font-weight:700;font-size:14px;text-decoration:none;white-space:nowrap}';document.head.appendChild(st);
+  const row=()=>{const d=document.createElement('div');d.className='moreG';d.innerHTML='<span>More games</span>'+ALL.filter(g=>g[0]!==here).map(g=>`<a href="/?g=${g[0]}">${g[1]} ${g[2]}</a>`).join('');return d};
+  const sub=document.querySelector('#home .sub');if(sub)sub.after(row());
+  const add=o=>{if(o.querySelector('.moreG'))return;const a=o.querySelector('#toLobby,#again,[data-a=again],[data-o=again]')||o.querySelector('.hint')||o.querySelector('.sheet')?.lastElementChild;if(a)a.after(row())};
+  new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)if(n.id==='over'){add(n);new MutationObserver(()=>add(n)).observe(n,{childList:true})}}).observe(document.body,{childList:true});
+})();
+</script>
 </body>
 </html>
